@@ -20,4 +20,4 @@ const users = pgTable("users", {
     createdAt: timestamp("created_at").defaultNow(),
 });
 
-module.exports = users
+module.exports = {users}

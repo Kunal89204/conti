@@ -1,9 +1,11 @@
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { errorHaptic, tapHaptic } from '../../utils/haptics';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import query, { getApiErrorMessage } from '@/lib/query/query';
 
 const colors = {
   background: '#101714',
@@ -16,24 +18,49 @@ const colors = {
 };
 
 export default function CreateGroup() {
+  const queryClient = useQueryClient();
   const nameInput = useRef<ComponentRef<typeof TextInput>>(null);
   const descriptionInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [feedback, setFeedback] = useState<'name' | 'unavailable'>();
+  const [nameError, setNameError] = useState(false);
+  const submissionInProgress = useRef(false);
+  const { mutate, reset, isPending, isSuccess, error } = useMutation({
+    mutationKey: ['createGroup'],
+    mutationFn: query.createGroup,
+    retry: false,
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['allGroups'] }); },
+  });
+  const isSubmitting = isPending || isSuccess;
+  const feedback = nameError
+    ? 'Enter a group name.'
+    : error && getApiErrorMessage(error, 'Could not create the group. Check your connection and try again.');
 
   function submit() {
-    if (!name.trim()) {
+    if (submissionInProgress.current) return;
+
+    const trimmedName = name.trim();
+    if (!trimmedName) {
       errorHaptic();
-      setFeedback('name');
+      setNameError(true);
       nameInput.current?.focus();
       return;
     }
 
+    submissionInProgress.current = true;
+    setNameError(false);
+    Keyboard.dismiss();
     tapHaptic();
-    setFeedback('unavailable');
+    mutate({ name: trimmedName, description: description.trim() }, {
+      onSuccess: ({ group }) => {
+        router.replace({ pathname: '/groups/[groupid]', params: { groupid: group.id } });
+      },
+      onError: () => {
+        submissionInProgress.current = false;
+        errorHaptic();
+      },
+    });
   }
-
   return (
     <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.screen}>
       <Stack.Screen options={{
@@ -61,17 +88,19 @@ export default function CreateGroup() {
                   ref={nameInput}
                   accessibilityLabel="Group name"
                   autoCapitalize="words"
+                  editable={!isSubmitting}
                   maxLength={60}
                   value={name}
                   onChangeText={(value) => {
                     setName(value);
-                    setFeedback(undefined);
+                    setNameError(false);
+                    reset();
                   }}
                   onSubmitEditing={() => descriptionInput.current?.focus()}
                   returnKeyType="next"
                   placeholder="e.g. Weekend Crew"
                   placeholderTextColor={colors.muted}
-                  style={[styles.input, feedback === 'name' && styles.invalid]}
+                  style={[styles.input, nameError && styles.invalid]}
                 />
               </View>
 
@@ -84,11 +113,13 @@ export default function CreateGroup() {
                   ref={descriptionInput}
                   accessibilityLabel="Group description, optional"
                   multiline
+                  editable={!isSubmitting}
                   maxLength={240}
                   value={description}
                   onChangeText={(value) => {
                     setDescription(value);
-                    setFeedback(undefined);
+                    setNameError(false);
+                    reset();
                   }}
                   placeholder="What is this group for?"
                   placeholderTextColor={colors.muted}
@@ -97,21 +128,21 @@ export default function CreateGroup() {
               </View>
 
               {feedback && (
-                <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[
-                  styles.muted,
-                  feedback === 'name' && styles.error,
-                ]}>
-                  {feedback === 'name' ? 'Enter a group name.' : 'Group creation is currently unavailable.'}
+                <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.muted, styles.error]}>
+                  {feedback}
                 </Text>
               )}
             </View>
 
             <Pressable
               accessibilityRole="button"
+              accessibilityState={{ disabled: isSubmitting, busy: isPending }}
+              disabled={isSubmitting}
               onPress={submit}
-              style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.button, (pressed || isSubmitting) && styles.pressed]}
             >
-              <Text style={styles.buttonLabel}>Create group</Text>
+              {isPending && <ActivityIndicator color={colors.background} />}
+              <Text style={styles.buttonLabel}>{isSubmitting ? 'Creating group…' : 'Create group'}</Text>
             </Pressable>
           </View>
         </ScrollView>
@@ -135,7 +166,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   markText: { color: colors.background, fontSize: 32, fontWeight: '700' },
-  heading: { color: colors.text, fontSize: 40, fontWeight: '800', letterSpacing: -1.8 },
+  heading: { color: colors.text, fontSize: 40, fontWeight: '400', letterSpacing: -1.8 },
   muted: { color: colors.muted, fontSize: 15, lineHeight: 22 },
   form: { gap: 18 },
   field: { gap: 8 },
@@ -157,6 +188,8 @@ const styles = StyleSheet.create({
   error: { color: colors.error },
   button: {
     marginTop: 'auto',
+    flexDirection: 'row',
+    gap: 10,
     minHeight: 56,
     borderRadius: 18,
     padding: 14,

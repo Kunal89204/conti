@@ -1,5 +1,6 @@
 import { isAxiosError } from "axios";
 import { axiosInstance } from "../axiosInstance";
+import { useSession } from "../session";
 
 type ApiErrorResponse = { message?: string };
 
@@ -9,6 +10,15 @@ type RegisterInput = {
     email: string;
     password: string;
 };
+
+export type GroupSummary = {
+    id: string;
+    name: string;
+    description: string | null;
+    role: 'admin' | 'member';
+};
+
+type CreateGroupInput = { name: string; description?: string };
 
 export function getApiErrorMessage(error: unknown, fallback: string): string {
     const message = isAxiosError<ApiErrorResponse>(error) ? error.response?.data?.message : undefined;
@@ -28,6 +38,21 @@ const query = {
         const response = await axiosInstance.post("/register", input);
         return response.data;
     },
+
+    createGroup: async (input: CreateGroupInput) => {
+        const { accessToken } = useSession.getState();
+        const response = await axiosInstance.post<{ group: { id: string } }>("/group", input, {
+            headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+        });
+        return response.data;
+    },
+    allGroups: async () => {
+        const { accessToken } = useSession.getState()
+        const response = await axiosInstance.get<{ success: boolean; Allgroups: GroupSummary[] }>("/group", {
+            headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+        });
+        return response.data;
+    }
 };
 
 export default query;

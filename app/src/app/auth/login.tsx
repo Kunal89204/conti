@@ -30,7 +30,7 @@ const colors = {
 };
 
 export default function Login() {
-    const { saveAccessToken } = useSession();
+    const saveAccessToken = useSession((state) => state.saveAccessToken);
     const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
     const [loginButtonScale] = useState(() => new Animated.Value(1));
     const [email, setEmail] = useState('');

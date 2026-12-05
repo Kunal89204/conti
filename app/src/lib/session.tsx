@@ -1,34 +1,67 @@
+import { isAxiosError } from 'axios';
 import * as SecureStore from 'expo-secure-store';
-import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
 import { Platform } from 'react-native';
+import { create } from 'zustand';
+import { axiosInstance } from './axiosInstance';
+import { queryClient } from './provider';
 
 const accessTokenKey = 'conti.accessToken';
 
-const SessionContext = createContext<{
+type SessionState = {
   accessToken: string | null | undefined;
+  isRestoring: boolean;
+  restoreError: string | null;
+  restoreSession: () => Promise<void>;
   saveAccessToken: (token: string) => Promise<void>;
-} | null>(null);
+  signOut: () => Promise<void>;
+};
 
-export function SessionProvider({ children }: PropsWithChildren) {
-  const [accessToken, setAccessToken] = useState<string | null>();
+export const useSession = create<SessionState>()((set, get) => ({
+  accessToken: undefined,
+  isRestoring: false,
+  restoreError: null,
 
-  useEffect(() => {
-    let active = true;
+  async restoreSession() {
+    if (get().accessToken !== undefined || get().isRestoring) return;
+    set({ isRestoring: true, restoreError: null });
 
-    async function restoreSession() {
-      try {
-        const token = Platform.OS === 'web' ? null : await SecureStore.getItemAsync(accessTokenKey);
-        if (active) setAccessToken(token);
-      } catch {
-        if (active) setAccessToken(null);
+    try {
+      const token = Platform.OS === 'web' ? null : await SecureStore.getItemAsync(accessTokenKey);
+
+      if (token) {
+        try {
+          await axiosInstance.get('/auth/verify', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+        } catch (error) {
+          if (!isAxiosError(error) || error.response?.status !== 401) throw error;
+
+          if (get().accessToken === undefined) {
+            await SecureStore.deleteItemAsync(accessTokenKey).catch(() => {});
+            if (get().accessToken === undefined) set({ accessToken: null });
+          }
+          return;
+        }
       }
+
+      if (get().accessToken === undefined) set({ accessToken: token });
+    } catch {
+      if (get().accessToken === undefined) {
+        set({ restoreError: 'Could not verify your session. Check your connection and try again.' });
+      }
+    } finally {
+      set({ isRestoring: false });
     }
+  },
+  async signOut() {
+    if (Platform.OS !== 'web') {
+      await SecureStore.deleteItemAsync(accessTokenKey);
+    }
+    queryClient.removeQueries({ queryKey: ['allGroups'] });
+    set({ accessToken: null, restoreError: null });
+  },
 
-    void restoreSession();
-    return () => { active = false; };
-  }, []);
-
-  async function saveAccessToken(token: string) {
+  async saveAccessToken(token) {
     if (typeof token !== 'string' || !token.trim()) {
       throw new Error('Login response did not contain an access token.');
     }
@@ -36,18 +69,6 @@ export function SessionProvider({ children }: PropsWithChildren) {
     if (Platform.OS !== 'web') {
       await SecureStore.setItemAsync(accessTokenKey, token);
     }
-    setAccessToken(token);
-  }
-
-  return (
-    <SessionContext.Provider value={{ accessToken, saveAccessToken }}>
-      {children}
-    </SessionContext.Provider>
-  );
-}
-
-export function useSession() {
-  const session = useContext(SessionContext);
-  if (!session) throw new Error('useSession requires a SessionProvider.');
-  return session;
-}
+    set({ accessToken: token });
+  },
+}));
