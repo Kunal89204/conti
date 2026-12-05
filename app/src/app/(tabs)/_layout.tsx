@@ -7,6 +7,7 @@ export const unstable_settings = { initialRouteName: 'home' };
 export default function TabsLayout() {
   return (
     <Tabs
+      backBehavior="initialRoute"
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: tabColors.accent,

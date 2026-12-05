@@ -15,6 +15,20 @@
       "when": 1796453792827,
       "tag": "0001_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796466106020,
+      "tag": "0002_expenses",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796466738812,
+      "tag": "0003_repayments",
+      "breakpoints": true
     }
   ]
 }

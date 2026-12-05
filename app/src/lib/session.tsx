@@ -58,6 +58,7 @@ export const useSession = create<SessionState>()((set, get) => ({
       await SecureStore.deleteItemAsync(accessTokenKey);
     }
     queryClient.removeQueries({ queryKey: ['allGroups'] });
+    queryClient.removeQueries({ queryKey: ['groupDetails'] });
     set({ accessToken: null, restoreError: null });
   },
 

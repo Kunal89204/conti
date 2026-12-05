@@ -1,7 +1,8 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { errorHaptic, tapHaptic } from '../../utils/haptics';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -25,7 +26,9 @@ export default function CreateGroup() {
   const [description, setDescription] = useState('');
   const [nameError, setNameError] = useState(false);
   const submissionInProgress = useRef(false);
-  const { mutate, reset, isPending, isSuccess, error } = useMutation({
+  const [shareMessage, setShareMessage] = useState('');
+  const [sharing, setSharing] = useState(false);
+  const { mutate, reset, isPending, isSuccess, data, error } = useMutation({
     mutationKey: ['createGroup'],
     mutationFn: query.createGroup,
     retry: false,
@@ -52,15 +55,66 @@ export default function CreateGroup() {
     Keyboard.dismiss();
     tapHaptic();
     mutate({ name: trimmedName, description: description.trim() }, {
-      onSuccess: ({ group }) => {
-        router.replace({ pathname: '/groups/[groupid]', params: { groupid: group.id } });
-      },
       onError: () => {
         submissionInProgress.current = false;
         errorHaptic();
       },
     });
   }
+  async function shareCode() {
+    if (!data?.inviteCode || sharing) return;
+    setSharing(true);
+    setShareMessage('');
+    tapHaptic();
+    try {
+      if (Platform.OS === 'web') {
+        await navigator.clipboard.writeText(data.inviteCode);
+        setShareMessage('Invite code copied.');
+      } else {
+        await Share.share({ message: 'Join ' + data.group.name + ' on Conti with invite code ' + data.inviteCode });
+      }
+    } catch {
+      setShareMessage('Select the invite code above to copy it.');
+    } finally {
+      setSharing(false);
+    }
+  }
+
+  if (data) {
+    return (
+      <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.screen}>
+        <Stack.Screen options={{ title: 'Group created', headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.text, headerShadowVisible: false }} />
+        <StatusBar style="light" />
+        <ScrollView contentContainerStyle={styles.scroll}>
+          <View style={[styles.content, styles.success]}>
+            <View style={styles.mark} aria-hidden>
+              <Ionicons name="checkmark" size={30} color={colors.background} />
+            </View>
+            <View style={styles.intro}>
+              <Text accessibilityRole="header" style={styles.heading}>{data.group.name} is ready</Text>
+              <Text style={styles.muted}>Share this code with the people you want to invite. It is shown here once.</Text>
+            </View>
+            <View style={styles.codeCard}>
+              <Text style={styles.label}>Invite code</Text>
+              <Text selectable style={styles.code}>{data.inviteCode}</Text>
+            </View>
+            {!!shareMessage && <Text accessibilityRole="alert" style={styles.muted}>{shareMessage}</Text>}
+            <Pressable accessibilityRole="button" disabled={sharing} onPress={() => void shareCode()} style={styles.shareButton}>
+              <Ionicons name={Platform.OS === 'web' ? 'copy-outline' : 'share-outline'} size={21} color={colors.background} aria-hidden />
+              <Text style={styles.buttonLabel}>{Platform.OS === 'web' ? 'Copy invite code' : 'Share invite code'}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" style={styles.openButton} onPress={() => {
+              tapHaptic();
+              router.replace({ pathname: '/groups/[groupid]', params: { groupid: data.group.id } });
+            }}>
+              <Text style={styles.label}>Open group</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.screen}>
       <Stack.Screen options={{
@@ -156,6 +210,11 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1, alignItems: 'center' },
   content: { flexGrow: 1, width: '100%', maxWidth: 480, padding: 28, gap: 28 },
   intro: { gap: 10 },
+  success: { justifyContent: 'center', gap: 18 },
+  codeCard: { gap: 10, padding: 20, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  code: { color: colors.accent, fontSize: 25, fontWeight: '800', letterSpacing: 2, fontVariant: ['tabular-nums'] },
+  shareButton: { minHeight: 54, flexDirection: 'row', padding: 12, gap: 8, justifyContent: 'center', alignItems: 'center', borderRadius: 16, backgroundColor: colors.accent },
+  openButton: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 16, borderWidth: 1, borderColor: colors.border },
   mark: {
     width: 56,
     height: 56,

@@ -1,61 +1,85 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState, type ComponentProps } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { tabColors as colors } from '@/components/TabPage';
-import query from '@/lib/query/query';
+import query, { getApiErrorMessage, type ExpenseInput, type GroupExpense } from '@/lib/query/query';
+import { ManageGroupModal } from '@/components/ManageGroupModal';
 import { AddExpenseModal } from '@/components/AddExpenseModal';
+import { GroupActions } from '@/components/GroupActions';
+import { formatAmount, memberBalances } from '@/lib/groupLedger';
 import { tapHaptic } from '@/utils/haptics';
 
-type Expense = {
-  id: number;
-  name: string;
-  payer: string;
-  date: Date;
-  amount: number;
-  icon: ComponentProps<typeof Ionicons>['name'];
-};
-
-const sampleExpenses: Expense[] = [
-  { id: 1, name: 'Hotel booking', payer: 'Aarav', date: new Date(2026, 10, 25), amount: 640000, icon: 'bed-outline' },
-  { id: 2, name: 'Dinner in Jaipur', payer: 'Meera', date: new Date(2026, 10, 24), amount: 240000, icon: 'restaurant-outline' },
-  { id: 3, name: 'Airport taxi', payer: 'Kabir', date: new Date(2026, 10, 22), amount: 120000, icon: 'car-outline' },
-];
-
-const memberCount = 4;
-const formatAmount = (paise: number) =>
-  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(paise / 100);
-
 export default function GroupDetails() {
-  const { groupid } = useLocalSearchParams<{ groupid: string }>();
+  const { groupid, joined } = useLocalSearchParams<{ groupid: string; joined?: string }>();
 
-  return <GroupOverview key={groupid} groupId={groupid} />;
+  return <GroupOverview key={groupid} groupId={groupid} joined={joined} />;
 }
 
-function GroupOverview({ groupId }: { groupId: string }) {
-  const { data: group } = useQuery({
-    queryKey: ['allGroups'],
-    queryFn: query.allGroups,
-    select: (data) => data.Allgroups.find((item) => item.id === groupId),
+function GroupOverview({ groupId, joined }: { groupId: string; joined?: string }) {
+  const client = useQueryClient();
+  const detailKey = ['groupDetails', groupId];
+  const { data, error, isPending, isRefetching, refetch } = useQuery({
+    queryKey: detailKey,
+    queryFn: () => query.groupDetails(groupId),
   });
-  const [expenses, setExpenses] = useState(sampleExpenses);
+  const group = data?.group;
+  const expenses = data?.expenses ?? [];
+  const viewerId = data?.viewerId;
+  const members = data?.members ?? [];
+  const memberNames = new Map(members.map((member) => [member.id, member.name]));  const [managing, setManaging] = useState(false);
+  const [updated, setUpdated] = useState(false);
   const [adding, setAdding] = useState(false);
-  const lent = expenses.filter((expense) => expense.payer === 'You')
-    .reduce((total, expense) => total + expense.amount - Math.round(expense.amount / memberCount), 0);
-  const borrowed = expenses.filter((expense) => expense.payer !== 'You')
-    .reduce((total, expense) => total + Math.round(expense.amount / memberCount), 0);
+  const [selectedExpense, setSelectedExpense] = useState<GroupExpense>();
+  const [expenseSaved, setExpenseSaved] = useState(false);
+  const balances = data ? memberBalances(data) : [];
+  const lent = balances.reduce((total, member) => total + Math.max(member.balance, 0), 0);
+  const borrowed = balances.reduce((total, member) => total + Math.max(-member.balance, 0), 0);
   const balance = lent - borrowed;
-  function addExpense({ name, amountInPaise }: { name: string; amountInPaise: number }) {
-    const date = new Date();
-    console.log('[expense] Added expense', { groupId, name, amountInPaise, currency: 'INR', date: date.toISOString() });
-    setExpenses((current) => [
-      { id: current.length + 1, name, payer: 'You', date, amount: amountInPaise, icon: 'receipt-outline' },
-      ...current,
-    ]);
+  const saveExpense = useMutation({
+    mutationFn: (input: ExpenseInput) => query.saveExpense(groupId, input, selectedExpense?.id),
+    retry: false,
+    onSuccess: async ({ expense, splits }) => {
+      await client.cancelQueries({ queryKey: detailKey });
+      client.setQueryData<Awaited<ReturnType<typeof query.groupDetails>>>(detailKey, (current) => current && ({
+        ...current,
+        expenses: [
+          { ...expense, splits, viewerShare: splits.find((split) => split.userId === current.viewerId)?.amount ?? null },
+          ...current.expenses.filter((item) => item.id !== expense.id),
+        ],
+      }));
+      void client.invalidateQueries({ queryKey: detailKey });
+      setExpenseSaved(true);
+      setSelectedExpense(undefined);
+      setAdding(false);
+    },
+  });
+  const deleteExpense = useMutation({
+    mutationFn: (id: string) => query.deleteExpense(groupId, id),
+    retry: false,
+    onSuccess: async (_, id) => {
+      await client.cancelQueries({ queryKey: detailKey });
+      client.setQueryData<Awaited<ReturnType<typeof query.groupDetails>>>(detailKey, (current) => current && ({
+        ...current, expenses: current.expenses.filter((expense) => expense.id !== id),
+      }));
+      void client.invalidateQueries({ queryKey: detailKey });
+      setSelectedExpense(undefined);
+      setAdding(false);
+    },
+  });
+
+  function openExpense(expense?: GroupExpense) {
+    tapHaptic();
+    setExpenseSaved(false);
+    saveExpense.reset();
+    deleteExpense.reset();
+    setSelectedExpense(expense);
+    setAdding(true);
   }
+
   return (
     <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.screen}>
       <Stack.Screen options={{
@@ -63,20 +87,40 @@ function GroupOverview({ groupId }: { groupId: string }) {
         headerStyle: { backgroundColor: bannerColor },
         headerTintColor: colors.text,
         headerShadowVisible: false,
+        headerRight: group?.role === 'admin' ? () => (
+          <Pressable accessibilityRole="button" accessibilityLabel="Manage group" style={styles.manage}
+            onPress={() => { tapHaptic(); setUpdated(false); setManaging(true); }}>
+            <Ionicons name="settings-outline" size={22} color={colors.text} />
+          </Pressable>
+        ) : undefined,
       }} />
       <StatusBar style="light" />
-      <ScrollView>
+      {isPending ? (
+        <ActivityIndicator style={styles.status} color={colors.accent} accessibilityLabel="Loading group" />
+      ) : !data ? (
+        <View style={styles.content}>
+          <Text accessibilityRole="alert" style={styles.label}>{getApiErrorMessage(error, 'Could not load this group.')}</Text>
+          <Pressable accessibilityRole="button" onPress={() => void refetch()} style={styles.button}>
+            <Text style={styles.buttonText}>Try again</Text>
+          </Pressable>
+        </View>
+      ) : (
+      <ScrollView refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={colors.accent} />}>
         <View style={styles.banner}>
           <View style={styles.bannerContent}>
-            <Text accessibilityRole="header" style={styles.groupName}>{group?.name ?? 'Rajasthan'}</Text>
+            <Text accessibilityRole="header" style={styles.groupName}>{data.group.name}</Text>
+            {!!group?.description && <Text style={styles.muted}>{group.description}</Text>}
             <View style={styles.memberPill}>
               <Ionicons name="people-outline" size={17} color={colors.accent} aria-hidden />
-              <Text style={styles.label}>{memberCount} people</Text>
+              <Text style={styles.label}>{data.memberCount} {data.memberCount === 1 ? 'person' : 'people'}</Text>
             </View>
           </View>
         </View>
 
         <View style={styles.content}>
+          {!!joined && !updated && <Text accessibilityRole="alert" style={{ color: colors.accent }}>{joined === '1' ? 'Group joined.' : 'You are already a member.'}</Text>}
+          {updated && <Text accessibilityRole="alert" style={{ color: colors.accent }}>Group updated.</Text>}
+          {expenseSaved && <Text accessibilityRole="alert" style={{ color: colors.accent }}>Expense saved.</Text>}
           <View style={styles.balance}>
             <Text style={styles.muted}>Overall balance</Text>
             <Text style={[styles.amount, balance < 0 && styles.negative]}>
@@ -84,49 +128,65 @@ function GroupOverview({ groupId }: { groupId: string }) {
             </Text>
             <Text style={styles.muted}>You lent {formatAmount(lent)} · Your share {formatAmount(borrowed)}</Text>
           </View>
+          <GroupActions details={data} balances={balances} />
           <View style={styles.sectionHeading}>
             <Text accessibilityRole="header" style={styles.heading}>Expenses</Text>
-            <Text style={styles.muted}>Sample data</Text>
           </View>
 
           <View style={styles.list}>
+            {!expenses.length && <Text style={styles.muted}>No expenses yet. Add one to start tracking your balance.</Text>}
             {expenses.map((expense) => {
-              const paidByYou = expense.payer === 'You';
-              const share = Math.round(expense.amount / memberCount);
+              const paidByYou = expense.paidBy === viewerId;
+              const share = expense.viewerShare ?? 0;
+              const date = new Date(expense.createdAt);
+              const payer = memberNames.get(expense.paidBy) || 'A group member';
 
               return (
-                <View key={expense.id} style={styles.expense}>
+                <Pressable key={expense.id} accessibilityRole="button" style={styles.expense} onPress={() => openExpense(expense)}>
                   <View style={styles.date}>
-                    <Text style={styles.muted}>{expense.date.toLocaleDateString('en-IN', { month: 'short' })}</Text>
-                    <Text style={styles.label}>{expense.date.getDate()}</Text>
+                    <Text style={styles.muted}>{date.toLocaleDateString('en-IN', { month: 'short' })}</Text>
+                    <Text style={styles.label}>{date.getDate()}</Text>
                   </View>
                   <View style={styles.expenseIcon} aria-hidden>
-                    <Ionicons name={expense.icon} size={20} color={colors.accent} />
+                    <Ionicons name="receipt-outline" size={20} color={colors.accent} />
                   </View>
                   <View style={styles.expenseDetails}>
-                    <Text style={styles.label}>{expense.name}</Text>
-                    <Text style={styles.muted}>{paidByYou ? 'You paid ' : expense.payer + ' paid '}{formatAmount(expense.amount)}</Text>
+                    <Text style={styles.label}>{expense.title}</Text>
+                    {!!expense.description && <Text style={styles.muted}>{expense.description}</Text>}
+                    <Text style={styles.muted}>{paidByYou ? 'You paid ' : payer + ' paid '}{formatAmount(expense.amount)}</Text>
                   </View>
                   <View style={styles.expenseShare}>
-                    <Text style={[styles.share, !paidByYou && styles.negative]}>{paidByYou ? 'You lent' : 'You owe'}</Text>
+                    <Text style={[styles.share, !paidByYou && styles.negative]}>{paidByYou ? 'You lent' : share ? 'You owe' : 'Your share'}</Text>
                     <Text style={[styles.shareAmount, !paidByYou && styles.negative]}>{formatAmount(paidByYou ? expense.amount - share : share)}</Text>
                   </View>
-                </View>
+                </Pressable>
               );
             })}
           </View>
         </View>
       </ScrollView>
-      {!adding && (
+      )}
+      {data && !adding && (
         <View style={styles.dock} pointerEvents="box-none">
           <Pressable accessibilityRole="button" style={({ pressed }) => [styles.button, styles.floating, pressed && styles.pressed]}
-            onPress={() => { tapHaptic(); setAdding(true); }}>
+            onPress={() => openExpense()}>
             <Ionicons name="receipt-outline" size={21} color={colors.background} aria-hidden />
             <Text style={styles.buttonText}>Add expense</Text>
           </Pressable>
         </View>
       )}
-      <AddExpenseModal visible={adding} onClose={() => setAdding(false)} onSave={addExpense} />
+      {managing && group && (
+        <ManageGroupModal group={group} onClose={() => setManaging(false)} onUpdated={() => { setUpdated(true); void client.invalidateQueries({ queryKey: detailKey }); }} />
+      )}
+      {adding && data && (
+        <AddExpenseModal visible members={members} viewerId={data.viewerId} expense={selectedExpense}
+          pending={saveExpense.isPending || deleteExpense.isPending}
+          readOnly={!!selectedExpense && selectedExpense.createdBy !== data.viewerId && group?.role !== 'admin'}
+          serverError={saveExpense.error || deleteExpense.error ? getApiErrorMessage(saveExpense.error ?? deleteExpense.error, 'Could not save your changes. Try again.') : undefined}
+          onClearError={() => { saveExpense.reset(); deleteExpense.reset(); }}
+          onClose={() => setAdding(false)} onSave={saveExpense.mutate}
+          onDelete={selectedExpense ? () => deleteExpense.mutate(selectedExpense.id) : undefined} />
+      )}
     </SafeAreaView>
   );
 }
@@ -134,6 +194,8 @@ function GroupOverview({ groupId }: { groupId: string }) {
 const bannerColor = '#254432';
 
 const styles = StyleSheet.create({
+  status: { marginTop: 32 },
+  manage: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   screen: { flex: 1, backgroundColor: colors.background },
   content: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 20, paddingBottom: 96, gap: 16 },
   banner: { backgroundColor: bannerColor, borderBottomWidth: 1, borderColor: colors.border },

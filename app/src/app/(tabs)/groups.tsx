@@ -2,12 +2,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Link } from 'expo-router';
+import { Link, useLocalSearchParams } from 'expo-router';
 import query, { getApiErrorMessage } from '@/lib/query/query';
 import { TabPage, tabColors } from '../../components/TabPage';
 import { tapHaptic } from '../../utils/haptics';
 
 export default function Groups() {
+  const { deleted } = useLocalSearchParams<{ deleted?: string }>();
   const { data, error, isPending, refetch } = useQuery({
     queryKey: ['allGroups'],
     queryFn: query.allGroups,
@@ -17,6 +18,7 @@ export default function Groups() {
 
   return (
     <TabPage title="Groups">
+      {deleted === '1' && <Text accessibilityRole="alert" style={{ color: tabColors.accent }}>Group deleted.</Text>}
       <Text style={styles.subtitle}>Split expenses and keep track of who owes what.</Text>
       <View style={styles.actions}>
         <Link href="/groups/create" asChild onPress={tapHaptic}>
