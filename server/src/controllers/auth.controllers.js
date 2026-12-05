@@ -1,6 +1,6 @@
 
 const { db } = require("../db/db");
-const {users} = require("../db/schema/user.schema");
+const { users } = require("../db/schema/user.schema");
 const { eq } = require("drizzle-orm");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
