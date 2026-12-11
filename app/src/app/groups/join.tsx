@@ -1,3 +1,4 @@
+import Motion, { FadeInDown } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
@@ -53,7 +54,7 @@ export default function JoinGroup() {
       <StatusBar style="light" />
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.content}>
+          <Motion.View entering={FadeInDown.duration(180)} style={styles.content}>
             <View style={styles.hero}>
               <View style={styles.icon} aria-hidden>
                 <Ionicons name="ticket-outline" size={30} color={colors.accent} />
@@ -92,7 +93,7 @@ export default function JoinGroup() {
                 <Text style={styles.buttonLabel}>{disabled ? 'Joining group…' : 'Join group'}</Text>
                 {!disabled && <Ionicons name="arrow-forward" size={20} color={colors.background} aria-hidden />}
               </Pressable>            </View>
-          </View>
+          </Motion.View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

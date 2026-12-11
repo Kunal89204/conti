@@ -1,3 +1,4 @@
+import Motion, { FadeInDown } from 'react-native-reanimated';
 import query, { getApiErrorMessage } from '@/lib/query/query';
 import { useMutation } from '@tanstack/react-query';
 import { Link } from 'expo-router';
@@ -5,12 +6,12 @@ import { StatusBar } from 'expo-status-bar';
 import { useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { errorHaptic, tapHaptic } from '../../utils/haptics';
+import { errorHaptic, successHaptic, tapHaptic } from '../../utils/haptics';
 
 const fields = [
   { key: 'firstName', label: 'First name', placeholder: 'First name', autoComplete: 'given-name' },
   { key: 'lastName', label: 'Last name', placeholder: 'Last name', autoComplete: 'family-name' },
-  { key: 'email', label: 'Email address', placeholder: 'you@example.com', autoComplete: 'email' },
+  { key: 'username', label: 'Username', placeholder: 'Your username', autoComplete: 'username' },
   { key: 'password', label: 'Password', placeholder: 'Create a password', autoComplete: 'new-password' },
 ] as const satisfies readonly ({ key: string; label: string } & TextInputProps)[];
 
@@ -26,17 +27,19 @@ const colors = {
 
 export default function SignUp() {
   const inputs = useRef<(ComponentRef<typeof TextInput> | null)[]>([]);
-  const [values, setValues] = useState({ firstName: '', lastName: '', email: '', password: '' });
+  const [values, setValues] = useState({ firstName: '', lastName: '', username: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean; invalid?: (typeof fields)[number]['key'] }>();
 
   const registerMutation = useMutation({
     mutationFn: query.register,
     onSuccess: () => {
+      successHaptic();
       setFeedback({ message: 'Account created. You can now log in.' });
       setValues((previous) => ({ ...previous, password: '' }));
     },
     onError: (error) => {
+      errorHaptic();
       setFeedback({ message: getApiErrorMessage(error, 'Could not create your account. Please try again.'), error: true });
     },
   });
@@ -44,11 +47,11 @@ export default function SignUp() {
   function submit() {
     if (registerMutation.isPending) return;
 
-    const { firstName, lastName, email, password } = values;
+    const { firstName, lastName, username, password } = values;
     const invalid = [
       !firstName.trim() && 'Enter your first name.',
       !lastName.trim() && 'Enter your last name.',
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && 'Enter a valid email address.',
+      !/^[a-z0-9_]{3,32}$/i.test(username.trim()) && 'Use 3-32 letters, numbers, or underscores.',
       password.length < 8 && 'Use at least 8 characters for your password.',
     ];
     const index = invalid.findIndex(Boolean);
@@ -63,7 +66,7 @@ export default function SignUp() {
 
     tapHaptic();
     setFeedback(undefined);
-    registerMutation.mutate({ firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), password });
+    registerMutation.mutate({ firstName: firstName.trim(), lastName: lastName.trim(), username: username.trim(), password });
   }
 
   return (
@@ -71,7 +74,7 @@ export default function SignUp() {
       <StatusBar style="light" />
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.content}>
+          <Motion.View entering={FadeInDown.duration(180)} style={styles.content}>
             <View style={styles.intro}>
               <Text style={styles.wordmark}>conti.</Text>
               <Text accessibilityRole="header" style={styles.heading}>Create your account</Text>
@@ -79,7 +82,7 @@ export default function SignUp() {
 
             {fields.map(({ key, label, placeholder, autoComplete }, index) => {
               const isPassword = key === 'password';
-              const isEmail = key === 'email';
+              const isUsername = key === 'username';
               return (
                 <View key={key} style={styles.field}>
                   <Text style={styles.label}>{label}</Text>
@@ -88,10 +91,10 @@ export default function SignUp() {
                       ref={(input) => { inputs.current[index] = input; }}
                       accessibilityLabel={label}
                       accessibilityHint={isPassword ? 'Use at least 8 characters.' : undefined}
-                      autoCapitalize={isEmail || isPassword ? 'none' : 'words'}
+                      autoCapitalize={isUsername || isPassword ? 'none' : 'words'}
                       autoComplete={autoComplete}
                       autoCorrect={false}
-                      keyboardType={isEmail ? 'email-address' : 'default'}
+                      maxLength={isUsername ? 32 : undefined}
                       onChangeText={(value) => {
                         setValues((previous) => ({ ...previous, [key]: value }));
                         setFeedback(undefined);
@@ -139,27 +142,11 @@ export default function SignUp() {
               <Text style={styles.buttonLabel}>{registerMutation.isPending ? 'Creating account…' : 'Create account'}</Text>
             </Pressable>
 
-            <View style={styles.divider} aria-hidden>
-              <View style={styles.line} />
-              <Text style={styles.muted}>or</Text>
-              <View style={styles.line} />
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                tapHaptic();
-                setFeedback({ message: 'Google sign-in is currently unavailable.' });
-              }}
-              style={({ pressed }) => [styles.button, styles.secondary, pressed && styles.pressed]}
-            >
-              <Text style={styles.label}>Continue with Google</Text>
-            </Pressable>
-
             <View style={styles.footer}>
               <Text style={styles.muted}>Already have an account?</Text>
               <Link href="/auth/login" replace onPress={tapHaptic} style={styles.link}>Log in</Link>
             </View>
-          </View>
+          </Motion.View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

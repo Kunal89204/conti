@@ -1,3 +1,4 @@
+import Motion, { FadeInDown } from 'react-native-reanimated';
 import query, { getApiErrorMessage } from '@/lib/query/query';
 import { useSession } from '@/lib/session';
 import { useMutation } from '@tanstack/react-query';
@@ -18,6 +19,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { errorHaptic, tapHaptic } from '../../utils/haptics';
+import { AxiosError } from 'axios';
 
 const colors = {
     background: '#101714',
@@ -33,10 +35,9 @@ export default function Login() {
     const saveAccessToken = useSession((state) => state.saveAccessToken);
     const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
     const [loginButtonScale] = useState(() => new Animated.Value(1));
-    const [email, setEmail] = useState('');
+    const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    const [resetMode, setResetMode] = useState(false);
     const [feedback, setFeedback] = useState<{ message: string; error?: boolean }>();
 
     function shrinkLoginButton() {
@@ -57,27 +58,24 @@ export default function Login() {
         }).start();
     }
 
-    function toggleReset() {
-        tapHaptic();
-        setFeedback(undefined);
-        setResetMode(!resetMode);
-    }
 
     const loginMutation = useMutation({
         mutationKey: ["login"],
 
         mutationFn: async ({
-            email,
+            username,
             password,
         }: {
-            email: string;
+            username: string;
             password: string;
         }) => {
-            const { token } = await query.login(email, password);
+            const { token } = await query.login(username, password);
             await saveAccessToken(token);
         },
 
-        onError: (error) => {
+        onError: (error:AxiosError) => {
+            errorHaptic();
+            console.log(error.response?.data)
             setFeedback({
                 message: getApiErrorMessage(error, 'Could not log in. Please try again.'),
                 error: true,
@@ -85,22 +83,18 @@ export default function Login() {
         },
     });
 
-    const isLoginLoading = !resetMode && loginMutation.isPending;
+    const isLoginLoading = loginMutation.isPending;
 
     function submit() {
         if (isLoginLoading) return;
 
-        const submittedEmail = email.trim();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(submittedEmail)) {
+        const submittedUsername = username.trim();
+        if (!submittedUsername) {
             errorHaptic();
-            setFeedback({ message: 'Enter a valid email address.', error: true });
+            setFeedback({ message: 'Enter your username.', error: true });
             return;
         }
 
-        if (resetMode) {
-            setFeedback({ message: 'Password reset is currently unavailable.', error: true });
-            return;
-        }
 
         if (!password) {
             errorHaptic();
@@ -111,7 +105,7 @@ export default function Login() {
 
         tapHaptic();
         setFeedback(undefined);
-        loginMutation.mutate({ email: submittedEmail, password });
+        loginMutation.mutate({ username: submittedUsername, password });
     }
 
     return (
@@ -119,78 +113,73 @@ export default function Login() {
             <StatusBar style="light" />
             <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
                 <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-                    <View style={styles.content}>
+                    <Motion.View entering={FadeInDown.duration(180)} style={styles.content}>
                         <View style={styles.intro}>
                             <Text style={styles.wordmark}>conti.</Text>
                             <Text accessibilityRole="header" style={styles.heading}>
-                                {resetMode ? 'Reset your password' : 'Welcome back'}
+                                Welcome back
                             </Text>
                             <Text style={styles.description}>
-                                {resetMode ? 'Enter the email address for your account.' : 'Log in to your Conti account.'}
+                                Log in to your Conti account.
                             </Text>
                         </View>
 
                         <View style={styles.form}>
                             <View style={styles.field}>
-                                <Text style={styles.label}>Email address</Text>
+                                <Text style={styles.label}>Username</Text>
                                 <TextInput
-                                    accessibilityLabel="Email address"
+                                    accessibilityLabel="Username"
                                     autoCapitalize="none"
-                                    autoComplete="email"
+                                    autoComplete="username"
                                     autoCorrect={false}
-                                    keyboardType="email-address"
+                                    maxLength={32}
                                     onChangeText={(value) => {
-                                        setEmail(value);
+                                        setUsername(value);
                                         setFeedback(undefined);
                                     }}
-                                    onSubmitEditing={() => resetMode ? submit() : passwordInput.current?.focus()}
-                                    placeholder="you@example.com"
+                                    onSubmitEditing={() => passwordInput.current?.focus()}
+                                    placeholder="Your username"
                                     placeholderTextColor={colors.muted}
-                                    returnKeyType={resetMode ? 'send' : 'next'}
+                                    returnKeyType="next"
                                     style={[styles.inputFrame, styles.input]}
-                                    value={email}
+                                    value={username}
                                 />
                             </View>
 
-                            {!resetMode && (
-                                <View style={styles.field}>
-                                    <Text style={styles.label}>Password</Text>
-                                    <View style={[styles.inputFrame, styles.passwordFrame]}>
-                                        <TextInput
-                                            ref={passwordInput}
-                                            accessibilityLabel="Password"
-                                            autoCapitalize="none"
-                                            autoComplete="current-password"
-                                            autoCorrect={false}
-                                            onChangeText={(value) => {
-                                                setPassword(value);
-                                                setFeedback(undefined);
-                                            }}
-                                            onSubmitEditing={submit}
-                                            placeholder="Enter your password"
-                                            placeholderTextColor={colors.muted}
-                                            returnKeyType="go"
-                                            secureTextEntry={!showPassword}
-                                            style={[styles.input, styles.passwordInput]}
-                                            value={password}
-                                        />
-                                        <Pressable
-                                            accessibilityRole="button"
-                                            accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-                                            onPress={() => {
-                                                tapHaptic();
-                                                setShowPassword((visible) => !visible);
-                                            }}
-                                            style={styles.visibility}
-                                        >
-                                            <Text style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text>
-                                        </Pressable>
-                                    </View>
-                                    <Pressable accessibilityRole="button" onPress={toggleReset} style={styles.forgot}>
-                                        <Text style={styles.link}>Forgot password?</Text>
+                            <View style={styles.field}>
+                                <Text style={styles.label}>Password</Text>
+                                <View style={[styles.inputFrame, styles.passwordFrame]}>
+                                    <TextInput
+                                        ref={passwordInput}
+                                        accessibilityLabel="Password"
+                                        autoCapitalize="none"
+                                        autoComplete="current-password"
+                                        autoCorrect={false}
+                                        onChangeText={(value) => {
+                                            setPassword(value);
+                                            setFeedback(undefined);
+                                        }}
+                                        onSubmitEditing={submit}
+                                        placeholder="Enter your password"
+                                        placeholderTextColor={colors.muted}
+                                        returnKeyType="go"
+                                        secureTextEntry={!showPassword}
+                                        style={[styles.input, styles.passwordInput]}
+                                        value={password}
+                                    />
+                                    <Pressable
+                                        accessibilityRole="button"
+                                        accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                                        onPress={() => {
+                                            tapHaptic();
+                                            setShowPassword((visible) => !visible);
+                                        }}
+                                        style={styles.visibility}
+                                    >
+                                        <Text style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text>
                                     </Pressable>
                                 </View>
-                            )}
+                            </View>
 
                             {feedback && (
                                 <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[
@@ -207,46 +196,24 @@ export default function Login() {
                                     accessibilityState={{ busy: isLoginLoading, disabled: isLoginLoading }}
                                     disabled={isLoginLoading}
                                     onPress={submit}
-                                    onPressIn={resetMode ? undefined : shrinkLoginButton}
-                                    onPressOut={resetMode ? undefined : releaseLoginButton}
-                                    style={({ pressed }) => [styles.button, styles.primary, resetMode && pressed && styles.pressed]}
+                                    onPressIn={shrinkLoginButton}
+                                    onPressOut={releaseLoginButton}
+                                    style={({ pressed }) => [styles.button, styles.primary, pressed && styles.pressed]}
                                 >
                                     {isLoginLoading && <ActivityIndicator size="small" color={colors.background} />}
                                     <Text style={styles.primaryLabel}>
-                                        {resetMode ? 'Send reset link' : isLoginLoading ? 'Logging in…' : 'Log in'}
+                                        {isLoginLoading ? 'Logging in…' : 'Log in'}
                                     </Text>
                                 </Pressable>
                             </Animated.View>
 
-                            {resetMode ? (
-                                <Pressable accessibilityRole="button" onPress={toggleReset} style={styles.footer}>
-                                    <Text style={styles.link}>Back to log in</Text>
-                                </Pressable>
-                            ) : (
-                                <>
-                                    <View style={styles.divider} aria-hidden>
-                                        <View style={styles.line} />
-                                        <Text style={styles.description}>or</Text>
-                                        <View style={styles.line} />
-                                    </View>
-                                    <Pressable
-                                        accessibilityRole="button"
-                                        onPress={() => {
-                                            tapHaptic();
-                                            setFeedback({ message: 'Google login is currently unavailable.' });
-                                        }}
-                                        style={({ pressed }) => [styles.button, styles.secondary, pressed && styles.pressed]}
-                                    >
-                                        <Text style={styles.label}>Continue with Google</Text>
-                                    </Pressable>
-                                    <View style={styles.footer}>
-                                        <Text style={styles.description}>New to Conti?</Text>
-                                        <Link href="/auth/signup" onPress={tapHaptic} style={styles.link}>Sign up</Link>
-                                    </View>
-                                </>
-                            )}
+                            <View style={styles.footer}>
+                                <Text style={styles.description}>New to Conti?</Text>
+                                <Link href="/auth/signup" onPress={tapHaptic} style={styles.link}>Sign up</Link>
+                            </View>
+
                         </View>
-                    </View>
+                    </Motion.View>
                 </ScrollView>
             </KeyboardAvoidingView>
         </SafeAreaView>

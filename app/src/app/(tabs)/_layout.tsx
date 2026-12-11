@@ -1,33 +1,25 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { Tabs } from 'expo-router';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { tabColors } from '../../components/TabPage';
+import { tapHaptic } from '../../utils/haptics';
 
 export const unstable_settings = { initialRouteName: 'home' };
 
 export default function TabsLayout() {
   return (
-    <Tabs
-      backBehavior="initialRoute"
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: tabColors.accent,
-        tabBarInactiveTintColor: tabColors.muted,
-        tabBarStyle: { backgroundColor: tabColors.background, borderTopColor: tabColors.border },
-        tabBarLabelStyle: { fontWeight: '600' },
-      }}
-    >
-      <Tabs.Screen name="home" options={{
-        title: 'Home',
-        tabBarIcon: ({ focused, size }) => <Ionicons name={focused ? 'home' : 'home-outline'} color={focused ? tabColors.accent : tabColors.muted} size={size} />,
-      }} />
-      <Tabs.Screen name="groups" options={{
-        title: 'Groups',
-        tabBarIcon: ({ focused, size }) => <Ionicons name={focused ? 'people' : 'people-outline'} color={focused ? tabColors.accent : tabColors.muted} size={size} />,
-      }} />
-      <Tabs.Screen name="activity" options={{
-        title: 'Activity',
-        tabBarIcon: ({ focused, size }) => <Ionicons name={focused ? 'notifications' : 'notifications-outline'} color={focused ? tabColors.accent : tabColors.muted} size={size} />,
-      }} />
-    </Tabs>
+    <NativeTabs tintColor={tabColors.accent} backgroundColor={tabColors.background}
+      screenListeners={{ tabPress: tapHaptic }}>
+      <NativeTabs.Trigger name="home">
+        <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="house.fill" md="home" />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="groups">
+        <NativeTabs.Trigger.Label>Groups</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="person.2.fill" md="group" />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="activity">
+        <NativeTabs.Trigger.Label>Activity</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="bell.fill" md="notifications" />
+      </NativeTabs.Trigger>
+    </NativeTabs>
   );
 }

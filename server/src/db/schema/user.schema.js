@@ -11,7 +11,8 @@ const users = pgTable("users", {
     firstName: varchar("firstName", { length: 255 }).notNull(),
     lastName: varchar("lastName", { length: 255 }).notNull(),
 
-    email: varchar("email", { length: 255 })
+    email: varchar("email", { length: 255 }).unique(),
+    username: varchar("username", { length: 32 })
         .notNull()
         .unique(),
 

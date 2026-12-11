@@ -1,3 +1,4 @@
+import Motion, { FadeInDown } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -126,7 +127,7 @@ export default function CreateGroup() {
       <StatusBar style="light" />
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.content}>
+          <Motion.View entering={FadeInDown.duration(180)} style={styles.content}>
             <View style={styles.intro}>
               <View aria-hidden style={styles.mark}>
                 <Text style={styles.markText}>+</Text>
@@ -198,7 +199,7 @@ export default function CreateGroup() {
               {isPending && <ActivityIndicator color={colors.background} />}
               <Text style={styles.buttonLabel}>{isSubmitting ? 'Creating group…' : 'Create group'}</Text>
             </Pressable>
-          </View>
+          </Motion.View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

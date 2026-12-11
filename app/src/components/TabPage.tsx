@@ -1,3 +1,4 @@
+import Motion, { FadeInDown } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -23,13 +24,13 @@ export function TabPage({ title, children, headerAction }: { title: string; chil
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={styles.content}>
+        <Motion.View entering={FadeInDown.duration(180)} style={styles.content}>
           <View style={styles.header}>
             <Text accessibilityRole="header" style={styles.title}>{title}</Text>
             {headerAction}
           </View>
           {children}
-        </View>
+        </Motion.View>
       </ScrollView>
     </SafeAreaView>
   );

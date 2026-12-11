@@ -7,15 +7,15 @@ const jwt = require("jsonwebtoken");
 
 const login = async (req, res) => {
     try {
-        const { email, password } = req.body ?? {};
+        const { username, password } = req.body ?? {};
 
         console.log("[auth:login] Validating request");
         // Validate input
-        if (!email || !password) {
+        if (typeof username !== "string" || !username.trim() || typeof password !== "string" || !password) {
             console.warn("[auth:login] Required fields missing; returning 400");
             return res.status(400).json({
                 success: false,
-                message: "Email and password are required",
+                message: "Username and password are required",
             });
         }
 
@@ -24,14 +24,14 @@ const login = async (req, res) => {
         const [user] = await db
             .select()
             .from(users)
-            .where(eq(users.email, email.trim().toLowerCase()))
+            .where(eq(users.username, username.trim().toLowerCase()))
             .limit(1);
 
         if (!user) {
             console.warn("[auth:login] Credentials rejected; returning 401");
             return res.status(401).json({
                 success: false,
-                message: "Invalid email or password",
+                message: "Invalid username or password",
             });
         }
 
@@ -46,7 +46,7 @@ const login = async (req, res) => {
             console.warn("[auth:login] Credentials rejected; returning 401");
             return res.status(401).json({
                 success: false,
-                message: "Invalid email or password",
+                message: "Invalid username or password",
             });
         }
 
@@ -66,8 +66,9 @@ const login = async (req, res) => {
             token,
             user: {
                 id: user.id,
-                email: user.email,
-                name: user.name,
+                username: user.username,
+                firstName: user.firstName,
+                lastName: user.lastName,
             },
         });
 
@@ -83,24 +84,24 @@ const login = async (req, res) => {
 
 const signup = async (req, res) => {
     console.log("[auth:signup] Validating request");
-    const { firstName, lastName, email, password } = req.body ?? {};
+    const { firstName, lastName, username, password } = req.body ?? {};
 
-    if ([firstName, lastName, email, password].some(
+    if ([firstName, lastName, username, password].some(
         (value) => typeof value !== "string" || !value.trim()
     )) {
         console.warn("[auth:signup] Required fields missing or invalid; returning 400");
         return res.status(400).json({
             success: false,
-            message: "First name, last name, email, and password are required",
+            message: "First name, last name, username, and password are required",
         });
     }
 
     console.log("[auth:signup] Normalizing account fields");
-    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedUsername = username.trim().toLowerCase();
     const trimmedFirstName = firstName.trim();
     const trimmedLastName = lastName.trim();
 
-    console.log("[auth:signup] Checking name, email, and password requirements");
+    console.log("[auth:signup] Checking name, username, and password requirements");
     if (trimmedFirstName.length > 255 || trimmedLastName.length > 255) {
         console.warn("[auth:signup] Name length rejected; returning 400");
         return res.status(400).json({
@@ -109,11 +110,11 @@ const signup = async (req, res) => {
         });
     }
 
-    if (normalizedEmail.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-        console.warn("[auth:signup] Email format or length rejected; returning 400");
+    if (!/^[a-z0-9_]{3,32}$/i.test(normalizedUsername)) {
+        console.warn("[auth:signup] Username format or length rejected; returning 400");
         return res.status(400).json({
             success: false,
-            message: "Enter a valid email address",
+            message: "Use 3-32 letters, numbers, or underscores.",
         });
     }
 
@@ -133,22 +134,22 @@ const signup = async (req, res) => {
             .values({
                 firstName: trimmedFirstName,
                 lastName: trimmedLastName,
-                email: normalizedEmail,
+                username: normalizedUsername,
                 password: passwordHash,
             })
-            .onConflictDoNothing({ target: users.email })
+            .onConflictDoNothing({ target: users.username })
             .returning({
                 id: users.id,
                 firstName: users.firstName,
                 lastName: users.lastName,
-                email: users.email,
+                username: users.username,
             });
 
         if (!user) {
             console.warn("[auth:signup] Account conflict; returning 409");
             return res.status(409).json({
                 success: false,
-                message: "An account with this email already exists",
+                message: "An account with this username already exists",
             });
         }
 

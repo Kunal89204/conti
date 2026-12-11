@@ -1,3 +1,4 @@
+import Motion, { FadeInDown } from 'react-native-reanimated';
 import { tapHaptic } from '../../utils/haptics';
 import { Link } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -9,7 +10,7 @@ export default function AuthWelcome() {
     <SafeAreaView style={styles.screen}>
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={styles.content}>
+        <Motion.View entering={FadeInDown.duration(180)} style={styles.content}>
           <Text style={styles.wordmark}>conti.</Text>
 
           <View aria-hidden style={styles.artwork}>
@@ -37,7 +38,7 @@ export default function AuthWelcome() {
               </Pressable>
             </Link>
           </View>
-        </View>
+        </Motion.View>
       </ScrollView>
     </SafeAreaView>
   );

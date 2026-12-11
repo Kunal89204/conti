@@ -1,3 +1,4 @@
+
 {
   "expo": {
     "name": "conti",
@@ -8,9 +9,14 @@
     "scheme": "conti",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": true
+      },
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.conti.app",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -38,6 +44,16 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "153c56db-1de7-4e07-a220-9b28765e86ba"
+      }
     }
   }
 }

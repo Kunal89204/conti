@@ -7,7 +7,7 @@ type ApiErrorResponse = { message?: string };
 type RegisterInput = {
     firstName: string;
     lastName: string;
-    email: string;
+    username: string;
     password: string;
 };
 
@@ -59,9 +59,9 @@ function authConfig() {
 }
 
 const query = {
-    login: async (email: string, password: string) => {
+    login: async (username: string, password: string) => {
         const response = await axiosInstance.post<{ token: string }>("/login", {
-            email,
+            username,
             password,
         });
 

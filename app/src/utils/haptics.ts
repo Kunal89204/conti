@@ -16,3 +16,11 @@ export function errorHaptic() {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
   }
 }
+
+export function successHaptic() {
+  if (Platform.OS === 'android') {
+    void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm).catch(() => {});
+  } else if (Platform.OS === 'ios') {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  }
+}
