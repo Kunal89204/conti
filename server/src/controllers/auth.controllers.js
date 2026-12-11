@@ -72,8 +72,12 @@ const login = async (req, res) => {
             },
         });
 
-    } catch {
-        console.error("[auth:login] Unexpected failure; returning 500");
+    } catch (error) {
+        console.error("[auth:login] Unexpected failure; returning 500", {
+            code: error.cause?.code ?? error.code ?? "unknown",
+            type: error.cause?.name ?? error.name,
+            databaseUrlConfigured: Boolean(process.env.DATABASE_URL),
+        });
 
         return res.status(500).json({
             success: false,
